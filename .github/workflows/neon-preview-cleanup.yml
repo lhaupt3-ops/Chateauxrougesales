@@ -1,0 +1,41 @@
+name: Neon preview branch cleanup
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  delete-preview-branch:
+    name: Delete Neon preview branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Never run for default or backup git branches. The Neon target is
+    # preview/${{ github.head_ref }}, so this also keeps us off Neon main
+    # and backup/* even if a branch is named unexpectedly.
+    if: >-
+      github.event.pull_request.head.ref != 'main'
+      && !startsWith(github.event.pull_request.head.ref, 'backup/')
+    steps:
+      - name: Guard Neon branch name
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          BRANCH="preview/${HEAD_REF}"
+          echo "Target Neon branch: ${BRANCH}"
+          if [ "${HEAD_REF}" = "main" ] || [ "${BRANCH}" = "main" ] \
+            || [[ "${HEAD_REF}" == backup/* ]] || [[ "${BRANCH}" == backup/* ]]; then
+            echo "Refusing to delete a protected branch name."
+            exit 1
+          fi
+
+      - name: Delete Neon preview branch
+        # Non-fatal if the preview branch was already removed or never created.
+        continue-on-error: true
+        uses: neondatabase/delete-branch-action@4468d825d5a88ef4012f1705a82f02ec3072f776 # v3.2.1
+        with:
+          project_id: noisy-meadow-50112573
+          branch: preview/${{ github.head_ref }}
+          api_key: ${{ secrets.NEON_API_KEY }}
